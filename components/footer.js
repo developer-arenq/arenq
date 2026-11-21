@@ -352,7 +352,7 @@ export default function Footer() {
               {[
                 ['Home', '/'],
                 ['About Us', '/about-us'],
-                ['Products', '/search'],
+                ['Products', '/shop'],
                 ['Blogs', '/blog'],
                 ['Contact Us', '/contact-us'],
                 ['Privacy Policy', '/privacy-policy'],

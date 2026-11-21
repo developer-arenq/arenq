@@ -1,330 +1,364 @@
+
+/* eslint-disable @next/next/no-img-element */
+
 import { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { initialCart } from "../slices/cart";
-import { addToWishlist, removeFromWishlist } from "../slices/wishlist";
-import { useSession } from "next-auth/react";
-import { toast } from "react-toastify";
 import Link from "next/link";
-import {
-  FaShoppingCart,
-  FaRegHeart,
-  FaHeart,
-  FaStar,
-  FaStarHalfAlt,
-  FaRegStar,
-} from "react-icons/fa";
-import { addToGuestCart } from "../helper/guestCart";
+import { FaArrowRight, FaImage } from "react-icons/fa";
 
-/* -------------------- ⭐ STAR UI -------------------- */
-const renderCompactStars = (rating) => {
-  const stars = [];
-  for (let i = 1; i <= 5; i++) {
-    if (rating >= i)
-      stars.push(<FaStar key={i} className="text-yellow-400 text-[9px] sm:text-sm" />);
-    else if (rating >= i - 0.5)
-      stars.push(<FaStarHalfAlt key={i} className="text-yellow-400 text-[9px] sm:text-sm" />);
-    else
-      stars.push(<FaRegStar key={i} className="text-yellow-400 text-[9px] sm:text-sm" />);
+/* =====================================
+   IMAGE URL HELPER
+===================================== */
+
+const FALLBACK_IMAGE = "/placeholder.jpg";
+
+const normalizeImage = (value) => {
+  if (!value) return "";
+
+  if (typeof value === "object") {
+    if (Array.isArray(value)) {
+      return normalizeImage(value[0]);
+    }
+
+    return normalizeImage(
+      value.secure_url ||
+      value.url ||
+      value.src ||
+      value.path ||
+      value.image
+    );
   }
-  return stars;
+
+  if (typeof value !== "string") return "";
+
+  const path = value.trim();
+
+  if (!path) return "";
+
+  if (
+    path.startsWith("http://") ||
+    path.startsWith("https://") ||
+    path.startsWith("data:") ||
+    path.startsWith("blob:")
+  ) {
+    return path;
+  }
+
+  if (path.startsWith("//")) {
+    return `https:${path}`;
+  }
+
+  return `/${path.replace(/^\/+/, "")}`;
 };
 
-const formatLabelText = (label) => {
-  if (label === "organic") return "Natural";
-  if (label === "farm_fresh") return "Fresh Stock";
-  return label.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/* =====================================
+   GET ALL PRODUCT IMAGES
+===================================== */
+
+const getProductImages = (product) => {
+  const candidates = [
+    ...(Array.isArray(product?.images)
+      ? product.images
+      : product?.images
+        ? [product.images]
+        : []),
+
+    product?.main_image,
+    product?.image,
+    product?.thumbnail,
+  ];
+
+  return [
+    ...new Set(
+      candidates.map(normalizeImage).filter(Boolean)
+    ),
+  ];
 };
 
+/* =====================================
+   PRODUCT COMPONENT
+===================================== */
 
-/* -------------------- 🎨 LABEL COLORS -------------------- */
-const getLabelColor = (label) => {
-  const colors = {
-    trending_now: "bg-orange-500",        // energetic
-    new_arrival: "bg-blue-600",           // fresh
-    new_launch: "bg-indigo-600",          // premium launch
-    hot_selling: "bg-red-600",            // hot
-    selling_fast: "bg-rose-600",          // urgency
-    limited_stock: "bg-amber-600",        // warning
-    only_few_left: "bg-orange-700",       // scarcity
-    best_seller: "bg-yellow-500 text-black", // standout
-    big_savings: "bg-emerald-600",        // money/save
-    flash_sale: "bg-fuchsia-600",         // flash
-    clearance_sale: "bg-zinc-800",        // clearance
-    festive_deals: "bg-pink-600",          // festive
-    diwali_special: "bg-purple-700",      // diwali premium
-    christmas_sale: "bg-green-800",       // christmas
-    premium_quality: "bg-teal-700",       // premium
-    organic: "bg-lime-700",               // natural/organic
-    farm_fresh: "bg-indigo-800",          // GI Tag / farm fresh
-  };
-
-  return colors[label] || "bg-gray-600";
-};
-
-
-
-/* -------------------- 🧩 PRODUCT COMPONENT -------------------- */
 const Product = ({ product }) => {
-  const dispatch = useDispatch();
-  const { data: session } = useSession();
-  const wishlistItems = useSelector((state) => state.wishlist.wishlistItems);
+  const [imageIndex, setImageIndex] = useState(0);
+  const [fallbackFailed, setFallbackFailed] = useState(false);
 
-  /* ---------- NORMALIZED PRODUCT ---------- */
-  const normalizedProduct = {
-    _id: product?._id,
-    title: product?.name || product?.title,
-    image: product?.main_image || product?.image,
-    price: product?.price,
-    MRP: product?.MRP,
-    alt_text: product?.alt_text || product?.title || "",
-    slug: product?.slug,
-    label: product?.label,
-    out_of_stock: product?.out_of_stock,
-    rating: product?.rating || 0,
-    variants: Array.isArray(product?.variants) ? product.variants : [],
-  };
+  if (!product) return null;
 
-  const defaultVariant = normalizedProduct.variants.length > 0 ? normalizedProduct.variants[0] : null;
+  const title =
+    product?.name ||
+    product?.title ||
+    "Product";
 
-  const {
-    _id,
-    image,
-    title,
-    price,
-    MRP,
-    alt_text,
-    out_of_stock,
-    slug,
-    label,
-    rating,
-  } = normalizedProduct;
+  const slug = product?.slug;
 
-  const isInWishlist = wishlistItems.some((item) => item._id === _id);
-  const discount = MRP > price ? Math.round(((MRP - price) / MRP) * 100) : 0;
-  const validLabel = label && label !== "none";
-  const [wishlistLoading, setWishlistLoading] = useState(false);
+  const altText =
+    product?.alt_text ||
+    title;
 
-  /* -------------------- ❤️ WISHLIST -------------------- */
-  const wishlistHandler = async (id, e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const images = getProductImages(product);
 
-    setWishlistLoading(true);
-    try {
-      const res = await fetch(`/api/users/product/addtowishlist`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      });
+  const imageUrl =
+    images[imageIndex] || FALLBACK_IMAGE;
 
-      const data = await res.json();
-      if (isInWishlist) dispatch(removeFromWishlist(id));
-      else dispatch(addToWishlist(product));
+  const productUrl = slug
+    ? `/products/${slug}`
+    : "/shop";
 
-      toast.success(data.message || "Wishlist updated!");
-    } catch {
-      toast.error("Something went wrong");
-    }
-    setWishlistLoading(false);
-  };
+  /* IMAGE ERROR HANDLER */
 
-  /* -------------------- 🛒 ADD TO CART -------------------- */
-  const addToCartHandler = async () => {
-    /* ======================
-       👤 GUEST USER
-    ====================== */
-    if (!session) {
-      const updatedCart = addToGuestCart(
-        product,        // ✅ ORIGINAL product
-        defaultVariant, // ✅ variant
-        1
-      );
+  const handleImageError = () => {
+    console.error("Product image failed:", {
+      title,
+      imageUrl,
+      images: product?.images,
+      main_image: product?.main_image,
+      image: product?.image,
+    });
 
-      dispatch(initialCart(updatedCart));
-      toast.success("Added to Cart!");
-      return;
-    }
-
-    /* ======================
-       🔐 LOGGED IN USER
-    ====================== */
-    try {
-      const res = await fetch(`/api/cart/${session.user.id}/add`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          product_id: product._id,
-          quantity: 1,
-          selectedVariant: defaultVariant,
-        }),
-      });
-
-      if (!res.ok) throw new Error();
-
-      const cartResponse = await res.json();
-
-      dispatch(
-        initialCart({
-          savedcart: cartResponse.items,
-          subtotal: cartResponse.subtotal,
-          total: cartResponse.total,
-          shipping: cartResponse.shipping,
-        })
-      );
-
-      toast.success("Product Added to Cart!");
-    } catch {
-      toast.error("Failed to add in cart");
+    if (imageIndex < images.length) {
+      setImageIndex((prev) => prev + 1);
+    } else {
+      setFallbackFailed(true);
     }
   };
 
-  /* -------------------- 🖼️ UI -------------------- */
   return (
-    <div className="p-2 h-full">
-      <Link href={`/products/${slug}`}>
-        {/* @next-codemod-error This Link previously used the now removed `legacyBehavior` prop, and has a child that might not be an anchor. The codemod bailed out of lifting the child props to the Link. Check that the child component does not render an anchor, and potentially move the props manually to Link. */
-        }
-        <div className="
- relative 
- bg-white 
- border 
- rounded-xl 
- shadow-sm 
- group 
- overflow-hidden 
- hover:shadow-lg 
- transition-all 
- duration-300 
- cursor-pointer
- flex 
- flex-col
- h-full
- min-h-[318px]
- sm:min-h-[430px]
-">
+    <div className="w-full h-full min-w-0">
+      <Link
+        href={productUrl}
+        className="
+          group
+          relative
+          flex
+          flex-col
+          w-full
+          h-full
+          overflow-hidden
+          rounded-xl
+          sm:rounded-2xl
+          bg-white
+          border
+          border-slate-200
+          shadow-sm
+          hover:shadow-lg
+          hover:border-[#0A528F]/30
+          transition-all
+          duration-300
+        "
+      >
+        {/* PRODUCT IMAGE */}
 
+        <div
+          className="
+            relative
+            w-full
+            aspect-square
+            overflow-hidden
+            bg-[#F8FAFC]
+            flex
+            items-center
+            justify-center
+            p-2
+            sm:p-4
+            lg:p-5
+          "
+        >
+          {!fallbackFailed ? (
 
-{/* 
-          {discount > 0 && (
-            <div className="badge-sale">-{discount}%</div>
-          )} */}
-
-          {/* ⭐⭐⭐ LABEL + WISHLIST UI */}
-          {/* <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-
-
-            <button
-              onClick={(e) => wishlistHandler(_id, e)}
-              className="p-[6px] rounded-full shadow-md bg-white/80 backdrop-blur-sm hover:bg-white"
-            >
-              {isInWishlist ? (
-                <FaHeart size={15} className="text-red-500" />
-              ) : (
-                <FaRegHeart size={15} className="text-gray-700" />
-              )}
-            </button>
-          </div> */}
-
-
-          {/* OUT OF STOCK */}
-          {out_of_stock && (
-            <span className="absolute top-2 left-2 z-20 bg-red-600 text-white text-[10px] sm:text-xs font-bold px-2 py-1 rounded">
-              Out of Stock
-            </span>
-          )}
-
-
-          {/* IMAGE */}
-          <div className="
- relative 
- w-full 
- h-[155px]
- sm:h-[220px] 
- md:h-[280px] 
- overflow-hidden
- flex-shrink-0
-">            <img
-              src={
-                image?.startsWith("http")
-                  ? image
-                  : "/images/placeholder.jpg"
-              }
-              alt={alt_text || title}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-              // loading="lazy"
+            <img
+              src={imageUrl}
+              alt={altText}
+              loading="eager"
+              style={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                visibility: "visible",
+                opacity: 1,
+              }}
+              onLoad={(e) => {
+                console.log("IMAGE LOADED:", {
+                  url: e.currentTarget.currentSrc,
+                  width: e.currentTarget.naturalWidth,
+                  height: e.currentTarget.naturalHeight,
+                });
+              }}
               onError={(e) => {
-                e.currentTarget.src = "/images/placeholder.jpg";
+                console.error("IMAGE FAILED:", {
+                  url: e.currentTarget.currentSrc,
+                  product,
+                });
               }}
             />
-          </div>
 
-          {/* INFO */}
-          <div className="
- p-3 
- sm:p-4 
- bg-white 
- flex 
- flex-col 
- gap-1
- flex-1
-">            {/* Label INSIDE */}
-            {label && (
-              <span
-                className={`w-fit px-2 py-[2px] rounded-full text-[9px] sm:text-xs font-semibold shadow-sm mb-1 bg-opacity-10 border ${getLabelColor(label.toLowerCase())} border-current text-[#002240]`}
-              >
-                {formatLabelText(label)}
+          ) : (
+            <div
+              className="
+                flex
+                flex-col
+                items-center
+                justify-center
+                gap-2
+                text-slate-400
+              "
+            >
+              <FaImage className="text-3xl" />
+
+              <span className="text-[10px]">
+                Image unavailable
               </span>
-            )}
+            </div>
+          )}
 
+          {/* TOP ICON */}
+
+          <span
+            className="
+              absolute
+              top-2
+              right-2
+              sm:top-3
+              sm:right-3
+              flex
+              items-center
+              justify-center
+              w-6
+              h-6
+              sm:w-8
+              sm:h-8
+              rounded-full
+              bg-white
+              shadow-sm
+              text-[#0A528F]
+              transition-all
+              duration-300
+              group-hover:bg-[#0A528F]
+              group-hover:text-white
+            "
+          >
+            <FaArrowRight
+              className="text-[10px] sm:text-xs -rotate-45"
+            />
+          </span>
+        </div>
+
+        {/* PRODUCT DETAILS */}
+
+        <div
+          className="
+            flex
+            flex-1
+            flex-col
+            justify-between
+            px-2.5
+            py-3
+            sm:px-4
+            sm:py-4
+            border-t
+            border-slate-100
+          "
+        >
+          {/* BRAND */}
+
+          <div>
+            <p
+              className="
+                text-[9px]
+                sm:text-[10px]
+                font-bold
+                tracking-widest
+                text-[#0A528F]
+                mb-1
+              "
+            >
+              ARENQ
+            </p>
+
+            {/* PRODUCT TITLE */}
 
             <h3
               className="
- font-semibold
- leading-snug
- line-clamp-2
- h-[40px]
- sm:h-[48px]
- min-h-[40px]
- sm:min-h-[48px]
-"
+                text-[11px]
+                leading-[16px]
+                sm:text-[13px]
+                sm:leading-[19px]
+                lg:text-[14px]
+                lg:leading-[21px]
+                font-semibold
+                text-[#002240]
+                line-clamp-2
+                min-h-[32px]
+                sm:min-h-[38px]
+                lg:min-h-[42px]
+                break-words
+                transition-colors
+                group-hover:text-[#0A528F]
+              "
               style={{
-                fontFamily: 'var(--font-body)',
-                fontSize: 'var(--text-sm)',
-                color: '#002240'
+                fontFamily: "var(--font-body)",
               }}
             >
               {title}
             </h3>
-
-
           </div>
 
-          {/* <button
-            disabled={out_of_stock}
-            onClick={(e) => {
-              e.preventDefault();
-              if (!out_of_stock) addToCartHandler();
-            }}
-            className={`
- mt-auto
- w-full
- h-[48px]
- font-bold
- rounded-b-xl
- flex
- items-center
- justify-center
- gap-2
-    ${out_of_stock
-                ? "bg-gray-400 cursor-not-allowed text-white"
-                : "bg-[#0A528F] hover:bg-[#002240] text-white"
-              }`}
+          {/* VIEW DETAILS */}
+
+          <div
+            className="
+              flex
+              items-center
+              justify-between
+              gap-2
+              mt-3
+              pt-2.5
+              border-t
+              border-slate-100
+            "
           >
+            <span
+              className="
+                text-[10px]
+                sm:text-xs
+                font-semibold
+                text-[#0A528F]
+              "
+            >
+              View Details
+            </span>
 
-            {out_of_stock ? "Out of Stock" : "Add to Cart"}
-          </button> */}
-
+            <FaArrowRight
+              className="
+                text-[11px]
+                sm:text-xs
+                text-[#0A528F]
+                shrink-0
+                transition-transform
+                duration-300
+                group-hover:translate-x-1
+              "
+            />
+          </div>
         </div>
+
+        {/* BRAND ACCENT */}
+
+        <div
+          className="
+            absolute
+            bottom-0
+            left-0
+            w-full
+            h-[3px]
+            bg-[#FFB600]
+            scale-x-0
+            origin-left
+            transition-transform
+            duration-300
+            group-hover:scale-x-100
+          "
+        />
       </Link>
     </div>
   );
