@@ -110,63 +110,34 @@ export default function ContactPage() {
       errs.email = "Valid email required";
     }
 
+    const phone = String(formData.phone).replace(/\D/g, "");
+
+    if (!/^(91)?[6-9]\d{9}$/.test(phone)) {
+      errs.phone = "Enter a valid Indian mobile number";
+    }
+
+    if (!formData.address.trim()) {
+      errs.address = "Address is required";
+    }
+
+    if (!formData.city.trim()) {
+      errs.city = "City is required";
+    }
+
+    if (!formData.state.trim()) {
+      errs.state = "State is required";
+    }
+
+    if (!/^\d{6}$/.test(formData.pincode)) {
+      errs.pincode = "Enter a valid 6-digit pincode";
+    }
+
     if (!formData.subject) {
       errs.subject = "Please select a subject";
     }
 
-    if (
-      !formData.message.trim() ||
-      formData.message.trim().length < 10
-    ) {
+    if (formData.message.trim().length < 10) {
       errs.message = "Please write at least 10 characters";
-    }
-
-    function validate() {
-      const errs = {};
-
-      if (!formData.fullname.trim()) {
-        errs.name = "Name is required";
-      }
-
-      if (
-        !formData.email.trim() ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)
-      ) {
-        errs.email = "Valid email required";
-      }
-
-      if (!formData.phone) {
-        errs.phone = "Phone number is required";
-      }
-
-      if (!formData.address.trim()) {
-        errs.address = "Address is required";
-      }
-
-      if (!formData.city.trim()) {
-        errs.city = "City is required";
-      }
-
-      if (!formData.state.trim()) {
-        errs.state = "State is required";
-      }
-
-      if (!/^\d{6}$/.test(formData.pincode)) {
-        errs.pincode = "Enter a valid 6-digit pincode";
-      }
-
-      if (!formData.subject) {
-        errs.subject = "Please select a subject";
-      }
-
-      if (
-        !formData.message.trim() ||
-        formData.message.trim().length < 10
-      ) {
-        errs.message = "Please write at least 10 characters";
-      }
-
-      return errs;
     }
 
     return errs;
