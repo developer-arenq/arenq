@@ -135,38 +135,25 @@ const Contact = async (req, res) => {
     // RAIYA CRM API
     // =====================================================
 
+    let crmSuccess = false;
+    let crmLeadId = null;
+
     try {
-      const crmResponse = await fetch(
-        "https://raiyacrm.speedtech.ai/external/leads",
-        {
-          method: "POST",
+      const crmToken = process.env.RAIYA_CRM_API_KEY?.trim();
 
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            Authorization: `Bearer ${process.env.RAIYA_CRM_API_KEY}`,
-          },
+      if (!crmToken) {
+        throw new Error("RAIYA CRM API token is missing");
+      }
 
-          body: JSON.stringify({
-            fullName: cleanFullname,
+      const crmPayload = {
+        fullName: cleanFullname,
+        email: cleanEmail,
+        mobile: cleanPhone,
+        companyName: "",
+        title: cleanSubject,
 
-            email: cleanEmail,
-
-            // Clean phone number for CRM
-            mobile: cleanPhone,
-
-            // No company field in website contact form
-            companyName: "",
-
-            /*
-              Until RAIYA confirms dedicated API fields
-              for address / city / state / pincode,
-              send them inside description so the
-              information is not lost.
-            */
-            description: `
+        description: `
 Address: ${cleanAddress}
- title: ${cleanSubject},
 City: ${cleanCity}
 State: ${cleanState}
 Pincode: ${cleanPincode}
@@ -175,13 +162,29 @@ Subject: ${cleanSubject}
 
 Message:
 ${cleanMessage}
-            `.trim(),
+    `.trim(),
 
-            // client_id: 19,
-            lead_source_id: 105,
-            lead_value: 32000,
-            products: "Home Invertor battery",
-          }),
+        lead_source_id: 105,
+        lead_value: 32000,
+      };
+
+      console.log("CRM TOKEN AVAILABLE:", Boolean(crmToken));
+      console.log("CRM TOKEN LENGTH:", crmToken.length);
+
+      const crmResponse = await fetch(
+        "https://raiyacrm.speedtech.ai/external/leads",
+        {
+          method: "POST",
+
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${crmToken}`,
+          },
+
+          body: JSON.stringify(crmPayload),
+
+          signal: AbortSignal.timeout(15000),
         }
       );
 
@@ -190,46 +193,48 @@ ${cleanMessage}
       let crmData = {};
 
       try {
-        crmData = crmText ? JSON.parse(crmText) : {};
+        crmData = JSON.parse(crmText);
       } catch {
         crmData = {
-          message: crmText,
+          success: false,
+          message: "Invalid CRM response",
         };
       }
 
       console.log("=================================");
       console.log("RAIYA CRM STATUS:", crmResponse.status);
-      console.log("RAIYA CRM RESPONSE:", crmData);
+      console.log("RAIYA CRM SUCCESS:", crmData.success);
       console.log("=================================");
 
-      if (!crmResponse.ok) {
+      // Check HTTP status AND actual API response
+
+      if (!crmResponse.ok || crmData.success !== true) {
         console.error(
           "RAIYA CRM API ERROR:",
           crmResponse.status,
-          crmData
+          crmData.message
         );
+      } else {
+        crmSuccess = true;
 
-        /*
-          IMPORTANT:
-          CRM failure will NOT stop the email.
+        crmLeadId =
+          crmData.lead_id ||
+          crmData.data?.lead_id ||
+          crmData.data?.id ||
+          null;
 
-          Customer enquiry will still be sent
-          to ARENQ through Zoho email.
-        */
+        console.log("RAIYA CRM LEAD CREATED SUCCESSFULLY");
+        console.log("CRM LEAD ID:", crmLeadId);
       }
+
     } catch (crmError) {
       console.error(
         "RAIYA CRM CONNECTION ERROR:",
-        crmError
+        crmError.message
       );
-
-      /*
-        CRM connection failed.
-        Continue execution so enquiry email
-        is not lost.
-      */
     }
 
+  
     // =====================================================
     // ZOHO EMAIL CONFIGURATION
     // =====================================================
