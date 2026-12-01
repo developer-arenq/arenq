@@ -144,6 +144,7 @@ const Contact = async (req, res) => {
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
+            Authorization: `Bearer ${process.env.RAIYA_CRM_API_KEY}`,
           },
 
           body: JSON.stringify({
@@ -165,6 +166,7 @@ const Contact = async (req, res) => {
             */
             description: `
 Address: ${cleanAddress}
+ title: ${cleanSubject},
 City: ${cleanCity}
 State: ${cleanState}
 Pincode: ${cleanPincode}
@@ -175,10 +177,10 @@ Message:
 ${cleanMessage}
             `.trim(),
 
-            client_id: 19,
-            lead_source_id: 81,
-            lead_value: 3999,
-            products: "RAIYA Telephony",
+            // client_id: 19,
+            lead_source_id: 105,
+            lead_value: 32000,
+            products: "Home Invertor battery",
           }),
         }
       );
